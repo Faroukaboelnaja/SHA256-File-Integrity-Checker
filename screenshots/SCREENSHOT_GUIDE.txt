@@ -1,0 +1,2 @@
+Save your evidence screenshots in this folder before pushing to GitHub.
+Suggested names: 01-project-files.png, 02-first-scan.png, 03-baseline.png, 04-file-edited.png, 05-change-detected.png, 06-certutil-verification.png, 07-github-repo.png.
