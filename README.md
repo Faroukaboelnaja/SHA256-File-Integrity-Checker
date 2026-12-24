@@ -1,6 +1,6 @@
 # SHA-256 File Integrity Checker
 
-A beginner-friendly Python command-line tool that calculates cryptographic hashes for files and helps identify changes by comparing them with a saved baseline.
+A beginner-friendly Python command-line tool that recursively hashes files and detects changes by comparing a folder against a saved JSON baseline. It tracks files as relative paths, so the project keeps working if moved.
 
 ## Legal and ethical use
 
@@ -16,17 +16,41 @@ A tiny change to a file normally produces a completely different digest. This pr
 
 ## Features
 
-- SHA-256 hashing by default; optional SHA-1 demonstration.
+- SHA-256 hashing by default; optional SHA-1 educational demonstration.
 - Reads files in binary mode (`rb`) in 4096-byte chunks.
-- Scans regular files in the selected folder.
+- **Recursively scans** subfolders using `os.walk` and stores every file by its relative path (for example `subfolder/report.txt`).
+- Saves baseline snapshots in `baseline.json` using JSON.
+- Compares the current snapshot with the baseline and reports three separate categories: **ADDED**, **MODIFIED**, and **DELETED**, plus a count of unchanged files.
 - Handles missing folders and unreadable files without an unhandled crash.
-- Optional baseline saving and comparison to show changed, unchanged, new, and removed files.
-- Uses only Python's standard library.
+- Preserves the original `--save-baseline` and `--compare` flags for backward compatibility.
+- Uses only Python's standard library at runtime.
 
 ## Requirements
 
 - Python 3.8 or newer
-- No third-party packages required
+- `pytest` for running the test suite (see `requirements.txt`)
+
+## Installation
+
+Open a terminal in the project folder.
+
+### Windows (PowerShell)
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+### macOS / Linux
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+The tool itself has no runtime third-party dependencies; `pytest` is only needed to run the tests.
 
 ## Project structure
 
@@ -34,56 +58,122 @@ A tiny change to a file normally produces a completely different digest. This pr
 sha256-file-integrity-checker/
 ├── main.py
 ├── README.md
+├── requirements.txt
+├── baseline.json          # generated baseline snapshot (ignored by git)
 ├── .gitignore
 ├── test_folder/
 │   ├── demo.txt
 │   ├── notes.txt
 │   └── ... sample files
+├── tests/
+│   └── test_main.py
 └── screenshots/
     └── Add your project screenshots here
 ```
 
-## Run it
+## Commands
 
-Open a terminal in the project folder.
-
-### 1. Scan the sample folder
+### 1. Create a baseline
 
 ```bash
-python main.py
+python main.py baseline test_folder
 ```
 
-Or specify a folder:
+This recursively scans `test_folder` (including nested subfolders) and writes the relative paths and SHA-256 hashes to `baseline.json`.
+
+Example `baseline.json`:
+
+```json
+{
+    "created_utc": "2026-12-24T12:20:53.743671+00:00",
+    "folder": "test_folder",
+    "algorithm": "sha256",
+    "files": {
+        "demo.txt": "966bd8d1...",
+        "subfolder/report.txt": "4b14184e..."
+    }
+}
+```
+
+Use a different baseline file with `--baseline`:
+
+```bash
+python main.py baseline test_folder --baseline my_baseline.json
+```
+
+### 2. Check a folder against the baseline
+
+```bash
+python main.py check test_folder
+```
+
+The output lists changes in three separate sections:
+
+```text
+INTEGRITY CHECK
+==============================================================================
+
+ADDED (1)
+------------------------------------------------------------------------------
+  - subfolder/new_file.txt
+
+MODIFIED (1)
+------------------------------------------------------------------------------
+  - demo.txt
+
+DELETED (1)
+------------------------------------------------------------------------------
+  - old_notes.txt
+
+UNCHANGED: 5 file(s)
+Files scanned: 7
+```
+
+### 3. Try it with sample changes
+
+1. Create the baseline: `python main.py baseline test_folder`
+2. Edit `test_folder/demo.txt` and save it.
+3. Add a new file inside `test_folder` (or a nested subfolder).
+4. Delete another file.
+5. Run `python main.py check test_folder` and verify that the file appears under ADDED, MODIFIED, or DELETED.
+
+### 4. Optional SHA-1 demonstration
+
+```bash
+python main.py baseline test_folder --algorithm sha1 --baseline baseline_sha1.json
+python main.py check test_folder --algorithm sha1 --baseline baseline_sha1.json
+```
+
+`--algorithm` and `--baseline` work with both `baseline` and `check`.
+
+### Legacy commands (still supported)
 
 ```bash
 python main.py test_folder
-```
-
-### 2. Save a baseline
-
-```bash
 python main.py test_folder --save-baseline
-```
-
-This creates `baseline.json`, containing the current hashes.
-
-### 3. Change a file
-
-Open `test_folder/demo.txt`, change one character, and save it.
-
-### 4. Compare against the baseline
-
-```bash
 python main.py test_folder --compare
-```
-
-The changed file should be marked `[CHANGED]`; unchanged files should be marked `[UNCHANGED]`.
-
-### 5. Optional SHA-1 demonstration
-
-```bash
 python main.py test_folder --algorithm sha1
 ```
+
+## Running the tests
+
+Install the test dependency and run pytest from the project root:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pytest -v
+```
+
+The test suite uses pytest's `tmp_path` fixture and covers:
+
+- Unchanged files
+- Added files
+- Modified files
+- Deleted files
+- Nested subfolder scanning
+- Relative paths in `baseline.json`
+- SHA-1 educational support
+- Missing folder error handling
 
 ## Verify with Windows
 
@@ -107,11 +197,11 @@ SHA-256 is part of the SHA-2 family and is currently preferred for security-sens
 
 ## Limitations
 
-- The tool scans files directly inside the selected folder; it does not recursively scan subfolders.
 - A baseline is only trustworthy if it is stored somewhere protected from unauthorized modification.
 - A hash can show that file contents changed, but it does not explain who changed them or why.
+- Unreadable files are reported as errors and are not stored in the baseline; permission-restricted subfolders may be skipped by `os.walk`.
 - SHA-1 mode is for demonstration only.
 
 ## Learning outcomes
 
-By completing this project, you practice Python file handling, binary reading, chunk-based processing, `hashlib`, exception handling, command-line arguments, and basic file-integrity monitoring.
+By completing this project, you practice Python file handling, binary reading, chunk-based processing, `hashlib`, recursive directory traversal, JSON serialization, exception handling, command-line argument parsing, automated testing with pytest, and basic file-integrity monitoring.
