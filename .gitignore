@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .pytest_cache/
+filewatch.log
 .venv/
 venv/
 baseline.json

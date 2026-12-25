@@ -1,0 +1,12 @@
+# Ignore patterns for `python main.py watch`
+# One fnmatch pattern per line. Lines starting with # are comments.
+
+*.tmp
+*.log
+.git
+__pycache__
+*.pyc
+
+# filewatch.log is protected from broad *.log patterns.
+# To ignore it, explicitly add the literal pattern:
+# filewatch.log
