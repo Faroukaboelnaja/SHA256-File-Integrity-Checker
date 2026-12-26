@@ -16,6 +16,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from reporting import generate_report
+
 
 CHUNK_SIZE = 4096
 SUPPORTED_ALGORITHMS = ("sha256", "sha1")
@@ -632,6 +634,22 @@ def build_parser():
         help="Disable colored terminal alerts"
     )
 
+    report_parser = subparsers.add_parser(
+        "report", help="Generate an HTML security report from filewatch.log"
+    )
+    report_parser.add_argument(
+        "--log-file", default=DEFAULT_LOG_FILE,
+        help="Log file to parse (default: filewatch.log)"
+    )
+    report_parser.add_argument(
+        "--output", default="integrity_report.html",
+        help="HTML report output path (default: integrity_report.html)"
+    )
+    report_parser.add_argument(
+        "--limit", type=int, default=100,
+        help="Maximum recent change events to include (default: 100)"
+    )
+
     return parser
 
 
@@ -642,7 +660,7 @@ def main(argv=None):
         argv = list(argv)
 
     parser = build_parser()
-    commands = {"baseline", "check", "scan", "watch"}
+    commands = {"baseline", "check", "scan", "watch", "report"}
     if not argv:
         argv = ["scan"]
     elif argv[0] in ("-h", "--help"):
@@ -654,6 +672,22 @@ def main(argv=None):
 
     args = parser.parse_args(argv)
     command = args.command or "scan"
+
+    if command == "report":
+        if args.limit <= 0:
+            print("[!] Limit must be greater than 0.")
+            return 2
+        try:
+            output_path = generate_report(
+                args.log_file,
+                args.output,
+                recent_limit=args.limit,
+            )
+        except OSError as exc:
+            print(f"[!] Could not generate report: {exc}")
+            return 1
+        print(f"[+] Integrity report saved to: {output_path.as_posix()}")
+        return 0
 
     if command == "watch":
         if args.interval <= 0:

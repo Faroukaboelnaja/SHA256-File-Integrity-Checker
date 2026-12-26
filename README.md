@@ -1,12 +1,23 @@
 # SHA-256 File Integrity Checker
 
-A beginner-friendly Python command-line tool that recursively hashes files, detects changes against a saved JSON baseline, and continuously watches a folder for additions, modifications, and deletions. It tracks files as relative paths, so the project keeps working if moved.
+A Python file-integrity monitoring toolkit for learning and practical SOC-style workflows. It recursively hashes files with SHA-256, compares snapshots against a saved JSON baseline, continuously watches a folder for changes, parses the structured change log, renders a Streamlit security dashboard, and generates a professional HTML security report.
 
-## Legal and ethical use
+Files are tracked as relative paths so the project keeps working if moved.
+
+## Overview
+
+The project is organized around a simple detection pipeline:
+
+1. **Baseline** — recursively hash a folder and save relative paths and hashes to `baseline.json`.
+2. **Check** — compare the current folder state with the baseline and report ADDED, MODIFIED, and DELETED files.
+3. **Watch** — continuously scan a folder, compare against the previous snapshot, print colored terminal alerts, and write structured change events to `filewatch.log`.
+4. **Analyze** — parse `filewatch.log` into structured events, view them in the Streamlit dashboard, and generate `integrity_report.html`.
+
+## Legal and ethical use statement
 
 **Only monitor files, folders, and systems that you own or have explicit written permission to assess. Scanning or attacking systems you do not own or have permission to test may be illegal. This project is designed to monitor your own local test folder (`test_folder`) only.**
 
-Do not use this project to access, scan, or monitor other people's data without authorization.
+Do not use this project to access, scan, or monitor other people's data without authorization. File integrity monitoring can reveal sensitive file names and hashes; handle logs and reports according to your organization's data-handling and privacy policies.
 
 ## What is a cryptographic hash?
 
@@ -35,12 +46,22 @@ A tiny change to a file normally produces a completely different digest. This pr
 - **Robust error handling** for permission errors, files disappearing during a scan, and locked or temporarily inaccessible files. Errors are logged without crashing the monitor, and inaccessible files are not incorrectly reported as deleted.
 - **Colored terminal alerts**: green for ADDED, yellow for MODIFIED, and red for DELETED, using ANSI colors (no desktop notifications required).
 - **Clean shutdown** with Ctrl+C: prints `Monitoring stopped.` without a Python traceback.
-- Uses only Python's standard library at runtime.
+
+### Week 4 features
+
+- **Change history parser** (`history.py`) for `filewatch.log` that extracts timestamp, event type, relative path, previous hash, and current hash into structured event dictionaries. Malformed, blank, and non-change lines are skipped gracefully; missing or unreadable logs return an empty history.
+- **Streamlit security dashboard** (`dashboard.py`) with a dark SOC-inspired design, green/red LED-style accents, summary metric cards, recent changes table, timeline chart, event-type filtering, refresh button, and graceful handling of missing or empty logs.
+- **HTML security report generation** via `python main.py report`, saved as `integrity_report.html` with generation timestamp, event counts, recent change history, relative file paths, and available hashes.
+- **Security limitations and SOC context** documented below, including practical mitigations.
+- **Expanded automated tests** covering parsing, malformed entries, event counting, empty logs, report generation, HTML content, escaping, CLI report command, and dashboard data preparation.
 
 ## Requirements
 
 - Python 3.8 or newer
-- `pytest` for running the test suite (see `requirements.txt`)
+- `pytest` for running the test suite
+- `streamlit` for the dashboard (the CLI and report generator use only the Python standard library)
+
+See `requirements.txt` for the tested dependency ranges.
 
 ## Installation
 
@@ -62,18 +83,22 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-The tool itself has no runtime third-party dependencies; `pytest` is only needed to run the tests.
+If you only need the CLI and report generator, you can skip Streamlit, but installing `requirements.txt` is recommended so the dashboard and tests work.
 
 ## Project structure
 
 ```text
 sha256-file-integrity-checker/
 ├── main.py
+├── history.py             # filewatch.log parser and event counting
+├── reporting.py           # HTML security report renderer
+├── dashboard.py           # Streamlit SOC-style dashboard
 ├── README.md
 ├── requirements.txt
 ├── .filewatchignore       # ignore patterns for watch mode
 ├── baseline.json          # generated baseline snapshot (ignored by git)
-├── filewatch.log          # generated watch log (created when watch runs)
+├── filewatch.log          # generated watch log (ignored by git)
+├── integrity_report.html  # generated HTML report
 ├── .gitignore
 ├── test_folder/
 │   ├── demo.txt
@@ -81,12 +106,13 @@ sha256-file-integrity-checker/
 │   └── ... sample files
 ├── tests/
 │   ├── test_main.py
-│   └── test_watch.py
+│   ├── test_watch.py
+│   └── test_week4.py
 └── screenshots/
     └── Add your project screenshots here
 ```
 
-## Commands
+## CLI commands
 
 ### 1. Create a baseline
 
@@ -180,20 +206,30 @@ Monitoring stopped.
 
 No Python traceback is displayed.
 
-### 5. Try the baseline and watch workflows
+### 5. Generate an HTML security report
 
-Baseline/check workflow:
+```bash
+python main.py report
+```
 
-1. `python main.py baseline test_folder`
-2. Edit `test_folder/demo.txt`, add a file, or delete a file.
-3. Run `python main.py check test_folder` and verify the ADDED / MODIFIED / DELETED sections.
+This parses `filewatch.log` and writes `integrity_report.html` in the current directory. The report includes:
 
-Watch workflow:
+- Report generation timestamp (UTC)
+- Log source path
+- Total, ADDED, MODIFIED, and DELETED event counts
+- Recent change history table
+- Relative file paths
+- Previous and current hashes when available (`N/A` otherwise)
+- A clear message when the log is missing or contains no valid events
 
-1. Open one terminal and run `python main.py watch test_folder --interval 3`.
-2. In another terminal or file explorer, add, edit, or delete a file in `test_folder`.
-3. Watch for the colored alert in the terminal and check `filewatch.log`.
-4. Press Ctrl+C to stop.
+Optional report flags:
+
+```bash
+python main.py report --log-file filewatch.log --output integrity_report.html
+python main.py report --log-file my_watch.log --output reports/week4_report.html --limit 50
+```
+
+`--limit` controls the maximum number of recent events included (default: `100`). The report is self-contained HTML with inline CSS and no external assets.
 
 ### 6. Optional SHA-1 demonstration
 
@@ -212,6 +248,36 @@ python main.py test_folder --save-baseline
 python main.py test_folder --compare
 python main.py test_folder --algorithm sha1
 ```
+
+## Streamlit security dashboard
+
+Start the dashboard from the project folder:
+
+```bash
+python -m streamlit run dashboard.py
+```
+
+Using `python -m streamlit` avoids PATH issues if the Streamlit script directory is not on your PATH. If `streamlit` is on PATH, `streamlit run dashboard.py` works too.
+
+Optional headless/custom-port startup:
+
+```bash
+python -m streamlit run dashboard.py --server.headless true --server.port 8501
+```
+
+Dashboard features:
+
+- Project title: **SHA256 File Integrity Monitor**
+- Dark cybersecurity/SOC-inspired theme with green and red LED-style accents
+- Summary metric cards: **Total Events**, **Added Files**, **Modified Files**, **Deleted Files**
+- **Recent Changes** table with timestamp, event, relative file path, previous hash, and current hash
+- **Timeline** bar chart showing file changes over time (grouped per minute)
+- **Event type filter** in the sidebar: All, ADDED, MODIFIED, DELETED
+- **Refresh data** button to reload `filewatch.log`
+- Configurable log file path in the sidebar
+- Graceful warnings when `filewatch.log` is missing or contains no valid events
+
+The dashboard only reads `filewatch.log`; it does not modify the monitoring workflow or log file. Run `python main.py watch test_folder --interval 3` in another terminal to generate live events, then refresh the dashboard.
 
 ## Ignore configuration (`.filewatchignore`)
 
@@ -264,9 +330,24 @@ Scan errors are also logged without stopping the monitor:
 
 If a file is locked, inaccessible, or disappears during a scan, the error is logged and that file keeps its previous known hash for that cycle, so it is not falsely reported as deleted. Other accessible files continue to be monitored.
 
+The parser in `history.py` reads this format into structured event dictionaries and skips malformed, blank, and error lines safely. The dashboard and HTML report both use this parser.
+
+## Screenshots
+
+Save evidence screenshots in the `screenshots/` folder before publishing or presenting the project. Suggested screenshots:
+
+- `01-project-files.png` — project structure
+- `02-baseline-check.png` — baseline and check output
+- `03-watch-alerts.png` — colored watch alerts for ADDED / MODIFIED / DELETED
+- `04-filewatch-log.png` — structured `filewatch.log` entries
+- `05-dashboard.png` — Streamlit SOC dashboard with metric cards and timeline
+- `06-integrity-report.png` — generated `integrity_report.html`
+- `07-tests-passing.png` — `python -m pytest -v` output
+- `08-certutil-verification.png` — independent SHA-256 verification
+
 ## Running the tests
 
-Install the test dependency and run pytest from the project root:
+Install dependencies and run pytest from the project root:
 
 ```bash
 python -m pip install -r requirements.txt
@@ -301,6 +382,18 @@ Week 3 tests (`tests/test_watch.py`):
 - Default ignore configuration patterns
 - Distinct colored terminal alerts
 
+Week 4 tests (`tests/test_week4.py`):
+
+- Parsing valid log entries (including paths with spaces)
+- Handling malformed, blank, error, and invalid-timestamp log entries
+- Counting events by type
+- Empty and missing log files
+- Report generation
+- HTML report content and event counts
+- HTML escaping of untrusted log content
+- CLI `report` command
+- Dashboard data preparation, filtering, timeline buckets, and recent rows
+
 ## Verify with Windows
 
 You can independently verify a file's SHA-256 digest using:
@@ -321,16 +414,77 @@ sha256sum test_folder/demo.txt
 
 SHA-256 is part of the SHA-2 family and is currently preferred for security-sensitive integrity checks. SHA-1 has known collision weaknesses and should not be selected for new security-sensitive designs. SHA-1 is included here only as an educational comparison.
 
-## Limitations
+## Limitations and mitigations
 
-- A baseline is only trustworthy if it is stored somewhere protected from unauthorized modification.
-- A hash can show that file contents changed, but it does not explain who changed them or why.
+### 1. An attacker who can modify both monitored files and the baseline may hide changes
+
+If an attacker has write access to the monitored files, `baseline.json`, and `filewatch.log`, they can alter a file and then update the baseline or delete log entries so the change appears legitimate. The tool cannot detect tampering it is not shown.
+
+**Practical mitigations:**
+
+- Store baselines and logs off-host in append-only, write-once (WORM), or centralized SIEM storage.
+- Restrict filesystem permissions so the monitored account cannot modify the baseline or log store.
+- Sign or HMAC baselines and log exports with a key held outside the monitored host.
+- Monitor the baseline and log files themselves for unexpected changes.
+- Use versioned or immutable storage and forward logs in near real time to a separate collector.
+- Keep separate credentials for monitoring, administration, and log review.
+
+### 2. File integrity monitoring does not prevent malware or unauthorized modifications
+
+FIM is a **detective** control, not a preventive one. It can alert that a file changed, but it does not block malware, stop an attacker, or undo damage. A change alert may also be a legitimate software update or administrator action.
+
+**Practical mitigations:**
+
+- Layer FIM with preventive and response controls: EDR/antivirus, application allowlisting, least-privilege access, patching, network segmentation, backups, and an incident response process.
+- Tune ignore rules and approved-change windows to reduce false positives.
+- Investigate alerts in context using process, user, and network telemetry.
+- Maintain tested offline/immutable backups for recovery.
+
+### 3. Hash collisions and limitations of the selected hashing algorithm
+
+A hash-based check assumes the algorithm is collision-resistant. MD5 and SHA-1 are unsuitable for security-sensitive integrity checks because practical collision attacks exist. Even SHA-256 has theoretical limits and may need migration if weaknesses are discovered in the future. Hashing also does not prove who made a change or whether the content was malicious.
+
+**Practical mitigations:**
+
+- Use SHA-256 (or SHA-3) for integrity checks; keep SHA-1 mode for education only.
+- Combine hashes with file size, metadata, digital signatures, or authenticated baselines where stronger assurance is needed.
+- Plan for crypto agility so the algorithm can be upgraded and baselines regenerated.
+- Monitor and alert on unexpected changes to the hashing configuration or baseline algorithm.
+- Treat a hash match as evidence of content equality, not proof of trustworthiness.
+
+### 4. Monitoring may miss changes while the system or monitor is offline
+
+Watch mode polls at a configured interval. Changes made while the monitor is stopped, the host is powered off, or the process has crashed will not produce live alerts. Very brief changes between scans may also be missed.
+
+**Practical mitigations:**
+
+- Run the monitor as a managed service/daemon with automatic restart and health monitoring.
+- Forward logs to a centralized collector and alert on missing heartbeats or log gaps.
+- Run a full `check` against a trusted baseline after boot, after maintenance, and on a schedule.
+- Use redundant monitors or host/agent-based file integrity tools for critical systems.
+- Reconcile snapshots after downtime and review logs for gaps before trusting the timeline.
+
+### Other operational limitations
+
 - Unreadable files are reported as errors and are not stored in the baseline; permission-restricted subfolders may be skipped by `os.walk`.
-- Watch mode polls the folder at the configured interval rather than using operating-system file events, so very brief changes between scans may not be observed.
 - If an inaccessible file remains inaccessible indefinitely, it is logged as an error and not reported as deleted until it becomes visible as absent on a later scan.
 - Colored alerts use ANSI escape codes; terminals that do not support ANSI colors may show raw escape codes, in which case use `--no-color`.
+- The dashboard and HTML report are local, read-only views of `filewatch.log`; they do not provide tamper-proof storage, authentication, or remote alerting.
 - SHA-1 mode is for demonstration only.
+
+## Where File Integrity Monitoring fits in a real SOC / security defence environment
+
+File Integrity Monitoring is a **detective security control** used alongside prevention, identity, endpoint, network, and response controls. In a real SOC or security defence program, it typically contributes in these ways:
+
+- **Host and endpoint visibility:** monitor critical binaries, configuration files, web roots, scripts, cron/scheduled tasks, SSH keys, and security agent configuration for unexpected changes.
+- **SIEM correlation and alerting:** forward structured change logs to a SIEM so file changes can be correlated with authentication events, process execution, network activity, and vulnerability data.
+- **Compliance and audit evidence:** support controls such as PCI DSS file-integrity monitoring requirements, HIPAA audit/integrity expectations, and ISO 27001 change and monitoring controls by retaining baseline and change history.
+- **Incident response and threat hunting:** use change timelines to scope compromise, identify persistence mechanisms, and verify cleanup or restoration from known-good state.
+- **Baseline governance:** maintain approved baselines for production systems, review changes during change-management windows, and alert on out-of-band modifications.
+- **Defense in depth:** complement EDR/antivirus, least-privilege access, patching, application allowlisting, backups, and network segmentation. FIM does not replace those controls; it provides evidence and early warning that something changed.
+
+A mature deployment keeps baselines and logs outside the monitored host's trust boundary, tunes ignore rules carefully, routes alerts to a monitored queue, and integrates findings into SOC triage and incident-response playbooks.
 
 ## Learning outcomes
 
-By completing this project, you practice Python file handling, binary reading, chunk-based processing, `hashlib`, recursive directory traversal, JSON serialization, Python `logging`, ignore-pattern matching with `fnmatch`, terminal output formatting, exception handling, command-line argument parsing, automated testing with pytest, and basic file-integrity monitoring.
+By completing this project, you practice Python file handling, binary reading, chunk-based processing, `hashlib`, recursive directory traversal, JSON serialization, Python `logging`, ignore-pattern matching with `fnmatch`, log parsing, terminal output formatting, exception handling, command-line argument parsing, HTML report generation, Streamlit dashboard development, automated testing with pytest, and basic file-integrity monitoring in a SOC context.
